@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Family Fitness GPS</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem; }
+    button { padding: 0.75rem 1.2rem; font-size: 1rem; margin-right: 0.5rem; }
+    .stat { font-size: 2rem; font-weight: 700; margin: 1rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Family Fitness GPS</h1>
+  <label>
+    Who is moving?
+    <input id="member" value="Alex" />
+  </label>
+  <div class="stat"><span id="distance">0.00</span> km</div>
+  <button id="startBtn">Start</button>
+  <button id="stopBtn" disabled>Stop</button>
+  <p id="status">Ready</p>
+  <ul id="history"></ul>
+
+  <script>
+    const distanceEl = document.getElementById("distance");
+    const statusEl = document.getElementById("status");
+    const historyEl = document.getElementById("history");
+    const memberEl = document.getElementById("member");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+
+    let watchId = null;
+    let lastPos = null;
+    let km = 0;
+
+    function kmBetween(a, b) {
+      const R = 6371, r = (d) => (d * Math.PI) / 180;
+      const dLat = r(b.latitude - a.latitude);
+      const dLon = r(b.longitude - a.longitude);
+      const h = Math.sin(dLat / 2) ** 2 +
+        Math.cos(r(a.latitude)) * Math.cos(r(b.latitude)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    function renderHistory() {
+      const runs = JSON.parse(localStorage.getItem("family_runs") || "[]");
+      historyEl.innerHTML = runs
+        .slice().reverse()
+        .map((run) => `<li>${run.member}: ${run.km.toFixed(2)} km (${run.date})</li>`)
+        .join("");
+    }
+
+    startBtn.onclick = () => {
+      if (!navigator.geolocation) return (statusEl.textContent = "GPS not supported.");
+      km = 0; lastPos = null; distanceEl.textContent = "0.00";
+      startBtn.disabled = true; stopBtn.disabled = false;
+      statusEl.textContent = "Tracking GPS...";
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (pos.coords.accuracy > 50) return;
+          if (lastPos) km += kmBetween(lastPos, pos.coords);
+          lastPos = pos.coords;
+          distanceEl.textContent = km.toFixed(2);
+        },
+        (err) => (statusEl.textContent = "Error: " + err.message),
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    };
+
+    stopBtn.onclick = () => {
+      navigator.geolocation.clearWatch(watchId);
+      startBtn.disabled = false; stopBtn.disabled = true;
+      statusEl.textContent = "Saved!";
+      const runs = JSON.parse(localStorage.getItem("family_runs") || "[]");
+      runs.push({ member: memberEl.value || "Family", km, date: new Date().toLocaleDateString() });
+      localStorage.setItem("family_runs", JSON.stringify(runs));
+      renderHistory();
+    };
+
+    renderHistory();
+  </script>
+</body>
+</html>
